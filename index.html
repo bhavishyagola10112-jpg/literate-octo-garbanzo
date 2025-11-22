@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Meta Tag Analyzer</title>
+<style>
+  :root{
+    --bg:#0f1113; --card:#16181a; --muted:#bfc4c8; --accent:#ff9800;
+  }
+  body{margin:0;background:var(--bg);color:#fff;font-family:Inter, system-ui, Arial, sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh}
+  .container{width:92%;max-width:900px;background:var(--card);border-radius:14px;padding:22px;box-shadow:0 8px 30px rgba(0,0,0,0.6);text-align:center}
+  input, textarea, select, button{font-family:inherit}
+  .row{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+  textarea{width:92%;min-height:140px;border-radius:10px;padding:12px;border:none;outline:none;background:#0b0c0d;color:#fff;resize:vertical}
+  input[type=text]{width:44%;padding:10px;border-radius:10px;border:none;background:#0b0c0d;color:#fff}
+  .controls{margin:12px 0}
+  button{display:flex;align-items:center;justify-content:center;gap:8px;padding:10px 14px;border-radius:10px;border:none;cursor:pointer;font-weight:600}
+  .btn-primary{background:var(--accent);color:#000}
+  .btn-sample{background:#9c27b0;color:#fff}
+  .btn-copy{background:#03a9f4;color:#000}
+  .btn-download{background:#4caf50;color:#000}
+  .btn-hidden{display:none}
+  .result{margin-top:14px;background:#0b0b0b;padding:14px;border-radius:10px;text-align:left;color:var(--muted)}
+  .score{font-size:28px;font-weight:800;color:var(--accent);margin-bottom:8px}
+  .list{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px}
+  .card{background:#0f1112;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.03)}
+  .card h4{margin:0 0 6px 0;color:#fff}
+  .small{font-size:13px;color:#9aa0a6}
+  .footer{position:fixed;left:0;right:0;bottom:0;background:#121314;padding:10px;text-align:center}
+  .sliderText{display:inline-block;animation:slide 8s linear infinite;background:linear-gradient(90deg, #ff3b3b,#ff9a3b,#ffd23b,#7efc6e,#3beeff,#b18cff);-webkit-background-clip:text;-webkit-text-fill-color:transparent;font-weight:800}
+  @keyframes slide{0%{transform:translateX(100%)}100%{transform:translateX(-100%)}}
+  .dark-toggle{position:absolute;right:18px;top:16px;cursor:pointer;font-size:20px}
+  .centered{display:flex;flex-direction:column;align-items:center}
+  pre{white-space:pre-wrap;word-break:break-word;background:transparent;color:#dbe6ff;padding:8px;border-radius:6px}
+  .meta-list{font-family:monospace;background:#081018;padding:10px;border-radius:8px;color:#cfe7ff}
+  @media (max-width:600px){input[type=text]{width:100%}}
+</style>
+</head>
+<body>
+<div class="dark-toggle" id="themeToggle" onclick="toggleDark()">🌙</div>
+<div class="container">
+  <div style="height:6px"></div>
+  <div class="centered">
+    <textarea id="source" placeholder="Paste page HTML, meta tags or a full &lt;head&gt; here..."></textarea>
+    <div class="controls row">
+      <button class="btn-primary" onclick="analyze()">🔎 Analyze</button>
+      <button id="sampleBtn" class="btn-sample" onclick="loadSample()">📌 Sample</button>
+      <button id="copyBtn" class="btn-copy btn-hidden" onclick="copyReport()">📋 Copy</button>
+      <a id="downloadLink" class="btn-hidden"><button class="btn-download">⬇️ Download</button></a>
+    </div>
+  </div>
+
+  <div id="resultArea" class="result" style="display:none">
+    <div class="score" id="score">Score: 0</div>
+    <div class="small" id="summary">Quick summary will appear here.</div>
+    <div style="height:10px"></div>
+    <div class="list" id="checks"></div>
+    <div style="height:12px"></div>
+    <div>
+      <h4 style="color:#fff;margin:6px 0">Generated meta snapshot</h4>
+      <div class="meta-list" id="metaSnapshot"></div>
+    </div>
+  </div>
+</div>
+
+<div class="footer"><span class="sliderText">If there is any fault in any tool please let us know</span></div>
+
+<script>
+function toggleDark(){const t=document.getElementById('themeToggle');document.body.classList.toggle('light');if(document.body.classList.contains('light')){document.body.style.background='#f7f8fa';document.body.style.color='#111';t.textContent='☀️'}else{document.body.style.background='var(--bg)';document.body.style.color='#fff';t.textContent='🌙'}}
+
+function loadSample(){const sample=`<!doctype html>\n<html><head>\n<meta charset="utf-8">\n<meta name="viewport" content="width=device-width,initial-scale=1">\n<title>Sample Page</title>\n<meta name="description" content="This is a sample website used to demonstrate meta tag analysis. Description length is adequate.">\n<meta name="keywords" content="sample, demo, seo, meta">\n<meta property="og:title" content="Sample Page">\n<meta property="og:description" content="Open Graph description here.">\n<meta name="twitter:card" content="summary_large_image">\n<link rel="canonical" href="https://example.com/">\n</head><body></body></html>`;document.getElementById('source').value=sample}
+
+function analyze(){const src=document.getElementById('source').value.trim();if(!src){alert('Please paste HTML or meta tags to analyze');return}
+  // basic parsing using DOMParser for well-formed fragments
+  let doc;
+  try{const parser=new DOMParser();doc=parser.parseFromString(src,'text/html');}catch(e){doc=null}
+  const checksEl=document.getElementById('checks');checksEl.innerHTML='';
+  const snapshotEl=document.getElementById('metaSnapshot');snapshotEl.innerHTML='';
+  const results=[];
+  // helpers
+  const getMeta=(name,attr='name')=>{const el=doc.querySelector(`meta[${attr}="${name}"]`);return el?el.getAttribute('content')||'':''}
+  const getAnyMeta=(selector)=>{const el=doc.querySelector(selector);return el?el.getAttribute('content')||el.getAttribute('href')||'':''}
+
+  const title=doc.querySelector('title')?doc.querySelector('title').innerText.trim():'',
+        desc=getMeta('description'),
+        keywords=getMeta('keywords'),
+        charset=doc.querySelector('meta[charset]')?doc.querySelector('meta[charset]').getAttribute('charset'):'',
+        viewport=getAnyMeta('meta[name="viewport"]'),
+        canonical=getAnyMeta('link[rel="canonical"]'),
+        ogTitle=getAnyMeta('meta[property="og:title"]')||getAnyMeta('meta[name="og:title"]'),
+        ogDesc=getAnyMeta('meta[property="og:description"]')||getAnyMeta('meta[name="og:description"]'),
+        twitter=getAnyMeta('meta[name="twitter:card"]');
+
+  // checks
+  results.push({ok:!!title,msg: title?`Title found (${title.length} chars)`:'Missing <title> tag'});
+  if(title && title.length>60) results.push({ok:false,msg:'Title is too long (recommended ≤ 60 chars)'});
+  results.push({ok:!!desc,msg: desc?`Meta description found (${desc.length} chars)`:'Missing meta description'});
+  if(desc && (desc.length<50 || desc.length>160)) results.push({ok:false,msg:'Meta description length should be 50–160 chars'});
+  results.push({ok:!!keywords,msg:keywords? 'Keywords meta found (note: less important for modern SEO)':'No keywords meta (OK to omit)'});
+  results.push({ok:!!charset,msg:charset? `Charset declared (${charset})`:'No charset declared'});
+  results.push({ok:!!viewport,msg:viewport? 'Viewport meta found':'Missing viewport meta (important for mobile)'});
+  results.push({ok:!!canonical,msg:canonical? `Canonical link: ${canonical}`:'No canonical link found'});
+  results.push({ok:!!ogTitle,msg:ogTitle? 'Open Graph title present':'OG title missing'});
+  results.push({ok:!!ogDesc,msg:ogDesc? 'Open Graph description present':'OG description missing'});
+  results.push({ok:!!twitter,msg:twitter? `Twitter card: ${twitter}`:'Twitter card meta missing'});
+
+  // duplicate and length heuristics
+  const scoreBase=100;let score=scoreBase;results.forEach(r=>{if(!r.ok) score-=8});if(title && title.length>60) score-=5;if(desc && (desc.length<50||desc.length>160)) score-=6;if(score<0)score=0;
+
+  // render checks
+  results.forEach(r=>{const div=document.createElement('div');div.className='card';div.innerHTML=`<h4 style="color:${r.ok? '#7efc6e':'#ff6b6b'}">${r.ok? '✔':'✖'} ${r.msg}</h4>`;checksEl.appendChild(div)});
+
+  document.getElementById('score').innerText = 'Score: ' + score;
+  document.getElementById('summary').innerText = `This page has ${results.filter(r=>!r.ok).length} issues. Aim for a score above 85.`;
+  document.getElementById('metaSnapshot').innerHTML = formatSnapshot({title,desc,keywords,charset,viewport,canonical,ogTitle,ogDesc,twitter});
+
+  // show result area and actions
+  document.getElementById('resultArea').style.display='block';
+  document.getElementById('copyBtn').classList.remove('btn-hidden');
+  const dl=document.getElementById('downloadLink');dl.classList.remove('btn-hidden');
+  // build report for download
+  const report = buildReport({score,results,title,desc,keywords,charset,viewport,canonical,ogTitle,ogDesc,twitter});
+  const blob=new Blob([report],{type:'text/html'});
+  dl.href=URL.createObjectURL(blob);dl.download='meta-report.html';
+}
+
+function formatSnapshot(obj){let out='';if(obj.title) out+=`<div><strong>&lt;title&gt;</strong> ${escapeHtml(obj.title)}</div>`; if(obj.desc) out+=`<div style="margin-top:6px"><strong>meta description</strong> ${escapeHtml(obj.desc)}</div>`; if(obj.keywords) out+=`<div style="margin-top:6px"><strong>keywords</strong> ${escapeHtml(obj.keywords)}</div>`; if(obj.ogTitle) out+=`<div style="margin-top:6px"><strong>og:title</strong> ${escapeHtml(obj.ogTitle)}</div>`; if(obj.ogDesc) out+=`<div style="margin-top:6px"><strong>og:description</strong> ${escapeHtml(obj.ogDesc)}</div>`; return out||'<div class="small">No meta snapshot available</div>'}
+
+function buildReport(data){let html=`<!doctype html><html><head><meta charset="utf-8"><title>Meta Analysis Report</title></head><body style="font-family:Arial;padding:22px">`;html+=`<h2>Meta Analysis Report</h2><p>Score: ${data.score}</p><h3>Details</h3><ul>`;data.results.forEach(r=>{html+=`<li>${r.ok? '✔':'✖'} ${escapeHtml(r.msg)}</li>`});html+=`</ul><h3>Snapshot</h3><pre>${escapeHtml(document.getElementById('metaSnapshot').innerText)}</pre></body></html>`;return html}
+
+function escapeHtml(s){if(!s) return '';return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')}
+
+function copyReport(){const report=document.getElementById('resultArea').innerText;navigator.clipboard.writeText(report).then(()=>{alert('Report copied to clipboard')}).catch(()=>{alert('Copy failed - your browser may block clipboard')})}
+
+</script>
+</body>
+</html>
